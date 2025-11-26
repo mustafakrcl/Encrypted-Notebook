@@ -1,9 +1,10 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
-    routing::{get, post},
+    routing::{get, post, delete},
     Json, Router,
 };
+use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgPoolOptions, PgPool, FromRow};
@@ -86,6 +87,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/api/rooms", post(create_room).get(list_rooms))
+        .route("/api/rooms/:room_id", axum::routing::delete(delete_room))
         .route("/api/rooms/:room_id/notes", get(list_notes_in_room))
         .route("/api/notes", post(create_note))
         .with_state(state)
@@ -131,6 +133,48 @@ async fn list_rooms(State(state): State<AppState>) -> Result<Json<Vec<Room>>, (S
 
     // DÜZELTME: Json(rooms).into() yerine Ok(Json(rooms))
     Ok(Json(rooms))
+}
+
+// DELETE /api/rooms/:room_id?owner_address=0x...
+async fn delete_room(
+    State(state): State<AppState>,
+    Path(room_id): Path<Uuid>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let owner_address = params.get("owner_address")
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "owner_address parameter required".to_string()))?;
+
+    // Check if room exists and user is the owner
+    let room = sqlx::query_as!(
+        Room,
+        "SELECT id, name, owner_address FROM rooms WHERE id = $1",
+        room_id
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    if let Some(room) = room {
+        if room.owner_address.to_lowercase() != owner_address.to_lowercase() {
+            return Err((StatusCode::FORBIDDEN, "Only room owner can delete the room".to_string()));
+        }
+
+        // Delete all notes in the room first (cascade delete)
+        sqlx::query!("DELETE FROM notes WHERE room_id = $1", room_id)
+            .execute(&state.db)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+        // Delete the room
+        sqlx::query!("DELETE FROM rooms WHERE id = $1", room_id)
+            .execute(&state.db)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err((StatusCode::NOT_FOUND, "Room not found".to_string()))
+    }
 }
 
 // POST /api/notes
