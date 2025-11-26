@@ -1,0 +1,21 @@
+# Genel
+.DS_Store
+node_modules/
+.env
+.env.local
+.env.*
+
+# Frontend (Next.js)
+.next/
+out/
+build/
+dist/
+
+# Backend (Rust)
+/target/
+**/*.rs.bk
+
+# Smart Contracts (Hardhat)
+/smart-contracts/artifacts/
+/smart-contracts/cache/
+/smart-contracts/typechain-types/
