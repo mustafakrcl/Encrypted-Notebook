@@ -9,6 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@nucypher/taco": "^0.6.0",
+    "@nucypher/taco-auth": "^0.3.0",
+    "ethers": "^5.7.2",
     "next": "16.0.3",
     "react": "19.2.0",
     "react-dom": "19.2.0"
